@@ -167,13 +167,17 @@ const form = {
 	},
 	NamedSection: function() {},
 	Flag: function() {},
-	Value: function() {}
+	Value: function() {},
+	ListValue: function() {
+		this.values = [];
+		this.value = key => this.values.push(key);
+	}
 };
 form.Map.prototype.section = function() {
+	const options = this.options = {};
 	return {
 		anonymous: false,
-		options: [],
-		option: function() { const o = {}; this.options.push(o); return o; }
+		option: (Type, name) => (options[name] = new Type())
 	};
 };
 form.Map.prototype.renderContents = function() {
@@ -241,6 +245,10 @@ const btn_disabled = () => { const b = btn(); return b ? b.disabled : null; };
 (async () => {
 	/* 先渲染一次页面（真实流程就是这样：render() 之后才有这些 DOM 节点） */
 	doc_root = await v.render();
+	const level = maps[0].options.log_level;
+	assert.deepStrictEqual(level.values, ['error', 'warning', 'info', 'debug']);
+	assert.strictEqual(level.default, 'info');
+	assert.strictEqual(level.rmempty, false);
 	assert.ok(state() !== null && btn() !== null, '渲染后应有状态区与重连按钮');
 
 	/* 1. 正常 */

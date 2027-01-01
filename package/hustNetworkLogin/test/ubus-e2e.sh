@@ -95,6 +95,37 @@ check $? "挂载 tmpfs 到 /var/run 并建出 /var/run/ubus（ubusd 默认 socke
 mkdir -p "$RUN"
 rm -f "$RUN/hust-network-login.pid"
 
+echo "-- 0. 日志等级：用离线探测、ubusd 不可用和缺失配置分别触发各级日志"
+unset HUST_NETWORK_LOGIN_LOG_LEVEL
+for level in debug info warning error invalid; do
+	log="$WORK/level-$level.log"
+	HUST_NETWORK_LOGIN_LOG_LEVEL="$level" HUST_NETWORK_LOGIN_USERNAME=testuser \
+	HUST_NETWORK_LOGIN_PASSWORD=testpass HUST_NETWORK_LOGIN_CHECK_INTERVAL=1 \
+		"$DAEMON" >"$log" 2>&1 &
+	pid=$!
+	sleep 2
+	kill -TERM "$pid"
+	wait "$pid"
+	HUST_NETWORK_LOGIN_LOG_LEVEL="$level" "$DAEMON" "$WORK/missing-config" >>"$log" 2>&1
+	grep -q 'failed to read config file' "$log"
+	check $? "$level 保留错误"
+	case "$level" in
+		error) ! grep -q 'cannot connect to ubusd' "$log" ;;
+		*) grep -q 'cannot connect to ubusd' "$log" ;;
+	esac
+	check $? "$level 警告过滤"
+	case "$level" in
+		error|warning) ! grep -q 'network online' "$log" ;;
+		*) [ "$(grep -c 'network online' "$log")" -eq 1 ] ;;
+	esac
+	check $? "$level 上线提示不重复"
+	case "$level" in
+		debug) [ "$(grep -c 'login ok, awaiting' "$log")" -ge 2 ] ;;
+		*) ! grep -q 'login ok, awaiting' "$log" ;;
+	esac
+	check $? "$level 只有调试级别记录每次探测成功"
+done
+
 echo "-- 1. 守护进程先起，ubusd 还没起：应记为 unavailable 并持续重试"
 HUST_NETWORK_LOGIN_USERNAME=testuser HUST_NETWORK_LOGIN_PASSWORD=testpass \
 HUST_NETWORK_LOGIN_CHECK_INTERVAL=3 "$DAEMON" >"$WORK/daemon.log" 2>&1 &
@@ -112,6 +143,8 @@ sleep 7
 has_object; check $? "ubus list 出现 hust-network-login"
 grep -q 'ubus control plane: registered' "$WORK/daemon.log"
 check $? "日志记 control plane: registered"
+[ "$(grep -c 'network online' "$WORK/daemon.log")" -eq 1 ] && ! grep -q 'login ok, awaiting' "$WORK/daemon.log"
+check $? "旧配置未指定日志等级：仅首次上线记录一次，不刷屏"
 
 ST=$("$UBUS" call hust-network-login status 2>/dev/null)
 echo "$ST" | grep -q '"state"'

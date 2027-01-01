@@ -33,6 +33,21 @@ msgstr "华中科技大学校园网登录"
 msgid "Last error"
 msgstr "最近错误"
 
+msgid "Log level"
+msgstr "日志等级"
+
+msgid "Errors only"
+msgstr "错误（仅记录错误）"
+
+msgid "Warnings and errors"
+msgstr "警告（含错误）"
+
+msgid "Info (default, omit routine success logs)"
+msgstr "信息（默认，不记录例行探测成功）"
+
+msgid "Debug (include every check)"
+msgstr "调试（记录每次探测）"
+
 msgid "Login failed, retrying"
 msgstr "登录失败，重试中"
 

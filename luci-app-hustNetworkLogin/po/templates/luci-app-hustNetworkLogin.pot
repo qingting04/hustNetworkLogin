@@ -33,6 +33,21 @@ msgstr ""
 msgid "Last error"
 msgstr ""
 
+msgid "Log level"
+msgstr ""
+
+msgid "Errors only"
+msgstr ""
+
+msgid "Warnings and errors"
+msgstr ""
+
+msgid "Info (default, omit routine success logs)"
+msgstr ""
+
+msgid "Debug (include every check)"
+msgstr ""
+
 msgid "Login failed, retrying"
 msgstr ""
 

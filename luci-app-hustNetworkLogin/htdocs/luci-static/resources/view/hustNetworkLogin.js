@@ -205,6 +205,14 @@ return view.extend({
 		o.datatype = 'uinteger';
 		o.placeholder = '15';
 
+		o = s.option(form.ListValue, 'log_level', _('Log level'));
+		o.value('error', _('Errors only'));
+		o.value('warning', _('Warnings and errors'));
+		o.value('info', _('Info (default, omit routine success logs)'));
+		o.value('debug', _('Debug (include every check)'));
+		o.default = 'info';
+		o.rmempty = false;
+
 		return m.render().then(function(mapEl) {
 			var btn = E('button', {
 				'id': 'hust-reconnect',

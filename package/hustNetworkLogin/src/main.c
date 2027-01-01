@@ -43,6 +43,18 @@ static const char *test_url =
 /* 在线检测间隔（秒），可用环境变量 HUST_NETWORK_LOGIN_CHECK_INTERVAL 覆盖 */
 static int check_interval = 15;
 
+/* 只影响本进程的 syslog，不影响 ubus 的状态和最近错误。旧配置默认 info。 */
+static int log_priority(const char *level)
+{
+	if (level && !strcmp(level, "debug"))
+		return LOG_DEBUG;
+	if (level && !strcmp(level, "warning"))
+		return LOG_WARNING;
+	if (level && !strcmp(level, "error"))
+		return LOG_ERR;
+	return LOG_INFO;
+}
+
 /* PID 文件：给 init 脚本 / 其它工具找进程用（状态查询请走 ubus status） */
 static const char *pid_file = "/tmp/run/hust-network-login.pid";
 static char last_error[224];
@@ -390,10 +402,12 @@ static int login(const char *username, const char *password)
 
 	login_resp = http_post(login_url, body);
 	if (login_resp) {
-		syslog(LOG_INFO, "login resp: %.200s", login_resp);
+		syslog(LOG_DEBUG, "login resp: %.200s", login_resp);
 		ok = strstr(login_resp, "success") ? 0 : -1;
 		if (ok != 0)
 			set_error("login rejected: %.160s", login_resp);
+		else
+			syslog(LOG_INFO, "portal authentication succeeded");
 		free(login_resp);
 	}
 	else {
@@ -424,6 +438,8 @@ static int read_conf(const char *path, char *username, char *password)
  * ------------------------------------------------------------------------- */
 static void *login_worker(void *arg)
 {
+	int online = 0;
+
 	(void)arg;
 
 	/*
@@ -451,7 +467,10 @@ static void *login_worker(void *arg)
 			break;
 
 		if (rc == 0) {
-			syslog(LOG_INFO, "login ok, awaiting");
+			if (!online)
+				syslog(LOG_INFO, "network online");
+			online = 1;
+			syslog(LOG_DEBUG, "login ok, awaiting");
 			pthread_mutex_lock(&st_lock);
 			last_error[0] = '\0';
 			pthread_mutex_unlock(&st_lock);
@@ -461,7 +480,9 @@ static void *login_worker(void *arg)
 			/* 手动重连打断的，不是错误：立刻进入下一轮 */
 			syslog(LOG_INFO, "reconnect requested, restarting cycle");
 		} else {
-			syslog(LOG_ERR, "login failed, retry in 1s");
+			online = 0;
+			/* 具体失败原因已经由 set_error 记录。 */
+			syslog(LOG_DEBUG, "login failed, retry in 1s");
 			write_state("error");
 			sleep_interruptible(1);
 		}
@@ -679,6 +700,7 @@ static void ubus_attach(void)
 int main(int argc, char **argv)
 {
 	openlog("hust-network-login", LOG_PID | LOG_NDELAY, LOG_DAEMON);
+	setlogmask(LOG_UPTO(log_priority(getenv("HUST_NETWORK_LOGIN_LOG_LEVEL"))));
 
 	/* SIGTERM/SIGINT = 干净退出；SIGHUP = 中断当前请求并立刻重新认证（重连不重启进程） */
 	{
